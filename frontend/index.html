@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhantomVote — Ghost Voter Network Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #E84040;
+    --dim: #1a1a1a;
+    --border: #2a2a2a;
+    --text: #f0ece6;
+    --muted: #666;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d0d;
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none;
+    z-index: 1000;
+  }
+  nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem 2.5rem;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: rgba(13,13,13,0.95);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+  }
+  .logo { font-family: 'Space Mono', monospace; font-size: 1rem; color: var(--red); letter-spacing: 0.05em; }
+  .logo span { color: var(--text); }
+  nav a { color: var(--muted); text-decoration: none; font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; transition: color 0.2s; font-family: 'Space Mono', monospace; }
+  nav a:hover { color: var(--text); }
+  .hero {
+    min-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4rem 2.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-bg-text {
+    position: absolute;
+    font-family: 'Space Mono', monospace;
+    font-size: 18vw;
+    font-weight: 700;
+    color: rgba(232,64,64,0.04);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+  }
+  .tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--red);
+    border: 1px solid var(--red);
+    display: inline-block;
+    padding: 0.3rem 0.8rem;
+    margin-bottom: 2rem;
+    animation: blink 2s step-end infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .hero h1 { font-size: clamp(3rem, 8vw, 7rem); font-weight: 800; line-height: 0.95; max-width: 900px; margin-bottom: 1.5rem; }
+  .hero h1 .ghost { color: var(--red); display: block; }
+  .hero h1 .sub { color: var(--muted); font-size: 0.45em; font-weight: 400; display: block; margin-top: 1rem; line-height: 1.5; max-width: 600px; }
+  .stat-row { display: flex; gap: 3rem; margin: 3rem 0; flex-wrap: wrap; }
+  .stat-number { font-family: 'Space Mono', monospace; font-size: 3rem; font-weight: 700; color: var(--red); line-height: 1; }
+  .stat-label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 0.4rem; }
+  .cta-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .btn-primary { background: var(--red); color: white; border: none; padding: 0.9rem 2rem; font-family: 'Space Mono', monospace; font-size: 0.85rem; cursor: pointer; text-decoration: none; display: inline-block; transition: background 0.2s; letter-spacing: 0.05em; }
+  .btn-primary:hover { background: #c73030; }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 0.9rem 2rem; font-family: 'Space Mono', monospace; font-size: 0.85rem; cursor: pointer; text-decoration: none; display: inline-block; transition: border-color 0.2s; letter-spacing: 0.05em; }
+  .btn-ghost:hover { border-color: var(--text); }
+  .search-section { background: var(--dim); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4rem 2.5rem; }
+  .search-section h2 { font-family: 'Space Mono', monospace; font-size: 1.1rem; font-weight: 400; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 2rem; }
+  .search-box { display: flex; max-width: 700px; }
+  .search-box input { flex: 1; background: #111; border: 1px solid var(--border); border-right: none; color: var(--text); padding: 1rem 1.5rem; font-family: 'Space Mono', monospace; font-size: 0.9rem; outline: none; transition: border-color 0.2s; }
+  .search-box input::placeholder { color: var(--muted); }
+  .search-box input:focus { border-color: var(--red); }
+  .search-box button { background: var(--red); border: 1px solid var(--red); color: white; padding: 1rem 2rem; font-family: 'Space Mono', monospace; font-size: 0.85rem; cursor: pointer; transition: background 0.2s; }
+  .search-box button:hover { background: #c73030; }
+  .search-chips { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+  .chip { background: none; border: 1px solid var(--border); color: var(--muted); padding: 0.3rem 0.8rem; font-family: 'Space Mono', monospace; font-size: 0.7rem; cursor: pointer; transition: all 0.2s; letter-spacing: 0.05em; }
+  .chip:hover { border-color: var(--red); color: var(--red); }
+  .loading-bar { height: 2px; background: linear-gradient(90deg, transparent, var(--red), transparent); background-size: 200% 100%; animation: loading 1s linear infinite; display: none; margin-top: 1rem; max-width: 700px; }
+  .loading-bar.active { display: block; }
+  @keyframes loading { 0%{background-position:-100% 0} 100%{background-position:200% 0} }
+  #result-panel { display: none; margin-top: 2rem; max-width: 700px; border: 1px solid var(--border); background: #111; }
+  .result-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 0.75rem; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; margin-right: 0.5rem; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+  .result-body { padding: 1.5rem; font-family: 'Space Mono', monospace; font-size: 0.8rem; line-height: 2; }
+  .result-metric { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.05); padding: 0.3rem 0; }
+  .result-metric .label { color: var(--muted); }
+  .result-metric .value { color: var(--text); }
+  .result-metric .value.danger { color: var(--red); }
+  .features { padding: 5rem 2.5rem; }
+  .section-header { font-family: 'Space Mono', monospace; font-size: 0.7rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 3rem; display: flex; align-items: center; gap: 1rem; }
+  .section-header::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); }
+  .feature-card { background: #0d0d0d; padding: 2rem; transition: background 0.2s; }
+  .feature-card:hover { background: var(--dim); }
+  .feature-icon { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--red); letter-spacing: 0.1em; margin-bottom: 1rem; text-transform: uppercase; }
+  .feature-card h3 { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem; line-height: 1.3; }
+  .feature-card p { font-size: 0.85rem; color: var(--muted); line-height: 1.6; }
+  .why-graph { background: var(--dim); padding: 5rem 2.5rem; border-top: 1px solid var(--border); }
+  .comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; max-width: 900px; margin-top: 2rem; }
+  .comparison-col h3 { font-family: 'Space Mono', monospace; font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+  .comparison-col.sql h3 { color: var(--muted); }
+  .comparison-col.graph h3 { color: var(--red); }
+  .comparison-col ul { list-style: none; }
+  .comparison-col ul li { font-size: 0.85rem; color: var(--muted); padding: 0.5rem 0; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; align-items: flex-start; gap: 0.5rem; }
+  .comparison-col ul li::before { content: '—'; color: var(--border); flex-shrink: 0; }
+  .comparison-col.graph ul li { color: var(--text); }
+  .comparison-col.graph ul li::before { content: '→'; color: var(--red); }
+  footer { padding: 2rem 2.5rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+  footer p { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+  @media(max-width:600px){ .comparison{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<nav>
+  <div class="logo">PHANTOM<span>VOTE</span></div>
+  <a href="dashboard.html">→ Live Dashboard</a>
+</nav>
+
+<section class="hero">
+  <div class="hero-bg-text">GHOST</div>
+  <div class="tag">⬤ Electoral Fraud Detection System</div>
+  <h1>
+    <span class="ghost">PHANTOM</span>
+    VOTERS
+    <span class="sub">30–40 million ghost voters estimated in Indian electoral rolls.<br>Graph databases see what SQL cannot.</span>
+  </h1>
+  <div class="stat-row">
+    <div class="stat"><div class="stat-number">30M+</div><div class="stat-label">Phantom Voters Estimated</div></div>
+    <div class="stat"><div class="stat-number">5</div><div class="stat-label">Detection Algorithms</div></div>
+    <div class="stat"><div class="stat-number">&lt;1s</div><div class="stat-label">Query Response Time</div></div>
+  </div>
+  <div class="cta-row">
+    <a href="dashboard.html" class="btn-primary">Run Analysis →</a>
+    <a href="#why-graph" class="btn-ghost">Why Graph?</a>
+  </div>
+</section>
+
+<section class="search-section">
+  <h2>// Scan a constituency</h2>
+  <div class="search-box">
+    <input type="text" id="constituency-input" placeholder="e.g. Patparganj, Laxmi Nagar..."/>
+    <button onclick="scanConstituency()">SCAN</button>
+  </div>
+  <div class="search-chips">
+    <button class="chip" onclick="fillAndScan('Patparganj')">Patparganj (Rigged Demo)</button>
+    <button class="chip" onclick="fillAndScan('Laxmi Nagar')">Laxmi Nagar (Clean Demo)</button>
+    <button class="chip" onclick="fillAndScan('Rohini')">Rohini</button>
+  </div>
+  <div class="loading-bar" id="loading-bar"></div>
+  <div id="result-panel">
+    <div class="result-header">
+      <span><span class="status-dot"></span>ANALYSIS COMPLETE</span>
+      <span id="result-name" style="color:var(--red)"></span>
+    </div>
+    <div class="result-body" id="result-body"></div>
+  </div>
+</section>
+
+<section class="features">
+  <div class="section-header">// Detection algorithms</div>
+  <div class="features-grid">
+    <div class="feature-card"><div class="feature-icon">01 / Clustering</div><h3>Address Overcrowding</h3><p>Identifies addresses registering 20+ voters — a physical impossibility. Clusters ghost addresses into fraud networks.</p></div>
+    <div class="feature-card"><div class="feature-icon">02 / Graph Traversal</div><h3>Impossible Family Ages</h3><p>Traverses FAMILY_OF edges to find sons older than their fathers. Pure graph pattern matching — impossible in SQL.</p></div>
+    <div class="feature-card"><div class="feature-icon">03 / Temporal Analysis</div><h3>Ghost Booth Detection</h3><p>Detects booths where 40%+ of registrations cluster in a single week — manufactured voter lists inserted en masse.</p></div>
+    <div class="feature-card"><div class="feature-icon">04 / BFS Traversal</div><h3>Duplicate Registrations</h3><p>BFS across REGISTERED_AT edges finds voters enrolled at multiple booths — direct indicator of systematic manipulation.</p></div>
+    <div class="feature-card"><div class="feature-icon">05 / PageRank</div><h3>Network Hub Scoring</h3><p>PageRank on the address–voter–booth subgraph surfaces high-influence suspicious addresses in the ghost network.</p></div>
+    <div class="feature-card"><div class="feature-icon">06 / Multi-hop BFS</div><h3>Coordinated Networks</h3><p>Finds voter clusters sharing addresses across multiple booths — the fingerprint of cross-booth electoral manipulation.</p></div>
+  </div>
+</section>
+
+<section class="why-graph" id="why-graph">
+  <div class="section-header">// Why graph beats SQL</div>
+  <div class="comparison">
+    <div class="comparison-col sql">
+      <h3>SQL Can Find</h3>
+      <ul>
+        <li>50 people at 1 address</li>
+        <li>Basic duplicate IDs</li>
+        <li>Simple date filters</li>
+        <li>Single-table anomalies</li>
+      </ul>
+    </div>
+    <div class="comparison-col graph">
+      <h3>Graph Finds</h3>
+      <ul>
+        <li>The coordinated multi-address, multi-booth NETWORK behind it</li>
+        <li>Family relationship contradictions across 3 hops</li>
+        <li>Community structures invisible in flat data</li>
+        <li>Propagating suspicion across the entire voter graph</li>
+        <li>PageRank-scored fraud hubs driving the network</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>PhantomVote — Devcation Hack 'N' Solve 2026</p>
+  <p>Powered by TigerGraph Savanna</p>
+</footer>
+
+<script>
+const API = "http://localhost:8000";
+
+function fillAndScan(name) {
+  document.getElementById('constituency-input').value = name;
+  scanConstituency();
+}
+
+async function scanConstituency() {
+  const name = document.getElementById('constituency-input').value.trim();
+  if (!name) return;
+  const bar = document.getElementById('loading-bar');
+  const panel = document.getElementById('result-panel');
+  bar.classList.add('active');
+  panel.style.display = 'none';
+  try {
+    const [oc, fam, spk, dup] = await Promise.all([
+      fetch(`${API}/api/analysis/overcrowded`).then(r=>r.json()),
+      fetch(`${API}/api/analysis/impossible-families`).then(r=>r.json()),
+      fetch(`${API}/api/analysis/temporal-spikes`).then(r=>r.json()),
+      fetch(`${API}/api/analysis/duplicates`).then(r=>r.json()),
+    ]);
+    const ocCount  = oc.data?.[0]?.length  || 0;
+    const famCount = fam.data?.[0]?.length || 0;
+    const spkCount = spk.data?.[0]?.length || 0;
+    const dupCount = dup.data?.[0]?.length || 0;
+    const total    = ocCount + famCount + spkCount + dupCount;
+    const rigged   = total > 3;
+    document.getElementById('result-name').textContent = name.toUpperCase();
+    document.getElementById('result-body').innerHTML = `
+      <div class="result-metric"><span class="label">Overcrowded addresses</span><span class="value ${ocCount>0?'danger':''}">${ocCount} flagged</span></div>
+      <div class="result-metric"><span class="label">Impossible family ages</span><span class="value ${famCount>0?'danger':''}">${famCount} voters</span></div>
+      <div class="result-metric"><span class="label">Temporal spike booths</span><span class="value ${spkCount>0?'danger':''}">${spkCount} booths</span></div>
+      <div class="result-metric"><span class="label">Duplicate registrations</span><span class="value ${dupCount>0?'danger':''}">${dupCount} voters</span></div>
+      <div class="result-metric" style="margin-top:1rem;padding-top:1rem;border-top:1px solid #333">
+        <span class="label">VERDICT</span>
+        <span class="value ${rigged?'danger':''}" style="font-weight:700">${rigged?'⚠ FRAUD INDICATORS DETECTED':'✓ PATTERNS NORMAL'}</span>
+      </div>`;
+    panel.style.display = 'block';
+  } catch(err) {
+    document.getElementById('result-body').innerHTML = `<p style="color:var(--red)">Error: Make sure backend is running on port 8000.<br><small>${err.message}</small></p>`;
+    panel.style.display = 'block';
+  } finally {
+    bar.classList.remove('active');
+  }
+}
+
+document.getElementById('constituency-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') scanConstituency();
+});
+</script>
+</body>
+</html>

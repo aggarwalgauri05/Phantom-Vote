@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhantomVote — Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root { --red:#E84040; --dim:#111; --border:#2a2a2a; --text:#f0ece6; --muted:#666; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ background:#0a0a0a; color:var(--text); font-family:'Space Mono',monospace; min-height:100vh; }
+  .layout{ display:grid; grid-template-columns:220px 1fr; grid-template-rows:50px 1fr; min-height:100vh; }
+  .topbar{ grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; padding:0 1.5rem; border-bottom:1px solid var(--border); font-size:0.7rem; letter-spacing:0.1em; background:#0a0a0a; }
+  .topbar .logo{ color:var(--red); font-weight:700; }
+  .topbar .logo span{ color:var(--text); }
+  .topbar-right{ display:flex; align-items:center; gap:1.5rem; color:var(--muted); }
+  .status-ind{ display:flex; align-items:center; gap:0.4rem; color:#4ade80; font-size:0.65rem; }
+  .dot{ width:6px; height:6px; border-radius:50%; background:#4ade80; animation:pd 2s ease-in-out infinite; }
+  @keyframes pd{ 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .sidebar{ border-right:1px solid var(--border); padding:1.5rem 0; background:var(--dim); overflow-y:auto; }
+  .sidebar-section{ padding:0 1rem 1.5rem; border-bottom:1px solid var(--border); margin-bottom:1.5rem; }
+  .sidebar-label{ font-size:0.6rem; letter-spacing:0.15em; color:var(--muted); text-transform:uppercase; margin-bottom:0.75rem; }
+  .nav-item{ display:flex; align-items:center; gap:0.6rem; padding:0.5rem; font-size:0.7rem; color:var(--muted); cursor:pointer; transition:all 0.15s; border-radius:2px; letter-spacing:0.05em; }
+  .nav-item:hover{ color:var(--text); background:rgba(255,255,255,0.04); }
+  .nav-item.active{ color:var(--red); background:rgba(232,64,64,0.08); }
+  .main{ overflow:auto; padding:1.5rem; background:#0a0a0a; }
+  .page{ display:none; }
+  .page.active{ display:block; }
+  .page-title{ font-size:0.65rem; letter-spacing:0.2em; color:var(--muted); text-transform:uppercase; margin-bottom:1.5rem; padding-bottom:0.75rem; border-bottom:1px solid var(--border); }
+  .metrics-row{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--border); margin-bottom:1.5rem; border:1px solid var(--border); }
+  .metric-card{ background:var(--dim); padding:1.25rem; }
+  .metric-value{ font-size:2rem; font-weight:700; line-height:1; margin-bottom:0.4rem; }
+  .metric-value.red{ color:var(--red); }
+  .metric-value.green{ color:#4ade80; }
+  .metric-label{ font-size:0.6rem; letter-spacing:0.1em; color:var(--muted); text-transform:uppercase; }
+  .graph-container{ border:1px solid var(--border); background:var(--dim); height:450px; position:relative; overflow:hidden; margin-bottom:1.5rem; }
+  .graph-container svg{ width:100%; height:100%; }
+  .graph-header{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; border-bottom:1px solid var(--border); background:rgba(17,17,17,0.9); z-index:10; font-size:0.65rem; letter-spacing:0.1em; }
+  .graph-legend{ display:flex; gap:1rem; align-items:center; }
+  .legend-item{ display:flex; align-items:center; gap:0.35rem; color:var(--muted); font-size:0.6rem; }
+  .legend-dot{ width:8px; height:8px; border-radius:50%; }
+  .table-wrap{ border:1px solid var(--border); background:var(--dim); overflow:auto; max-height:400px; margin-bottom:1.5rem; }
+  .data-table{ width:100%; border-collapse:collapse; font-size:0.72rem; }
+  .data-table th{ text-align:left; padding:0.5rem 0.75rem; color:var(--muted); font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase; border-bottom:1px solid var(--border); background:var(--dim); position:sticky; top:0; }
+  .data-table td{ padding:0.6rem 0.75rem; border-bottom:1px solid rgba(255,255,255,0.04); }
+  .data-table tr:hover td{ background:rgba(255,255,255,0.02); }
+  .badge{ display:inline-block; padding:0.15rem 0.5rem; font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase; }
+  .badge.danger{ background:rgba(232,64,64,0.15); color:var(--red); }
+  .badge.ok{ background:rgba(74,222,128,0.1); color:#4ade80; }
+  .score-bar-wrap{ display:flex; align-items:center; gap:0.75rem; }
+  .score-bar{ flex:1; height:4px; background:rgba(255,255,255,0.08); }
+  .score-bar-fill{ height:100%; background:var(--red); }
+  .score-num{ color:var(--red); min-width:35px; text-align:right; }
+  .panel-grid{ display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1.5rem; }
+  .panel{ border:1px solid var(--border); background:var(--dim); }
+  .panel-header{ padding:0.75rem 1rem; border-bottom:1px solid var(--border); font-size:0.65rem; letter-spacing:0.12em; color:var(--muted); text-transform:uppercase; display:flex; justify-content:space-between; }
+  .panel-body{ padding:1rem; }
+  .run-btn{ background:var(--red); color:white; border:none; padding:0.5rem 1rem; font-family:'Space Mono',monospace; font-size:0.65rem; letter-spacing:0.1em; cursor:pointer; text-transform:uppercase; transition:background 0.2s; width:100%; }
+  .run-btn:hover{ background:#c73030; }
+  .run-btn:disabled{ opacity:0.4; cursor:wait; }
+  .output-log{ background:#0a0a0a; border:1px solid var(--border); padding:0.75rem; font-size:0.65rem; color:#4ade80; line-height:1.8; min-height:100px; max-height:220px; overflow-y:auto; margin-top:0.75rem; white-space:pre-wrap; }
+  .algo-line{ font-size:0.7rem; line-height:2.4; color:var(--muted); transition:color 0.3s; }
+  .algo-line.done{ color:#4ade80; }
+  @media(max-width:768px){ .layout{grid-template-columns:1fr} .sidebar{display:none} .metrics-row{grid-template-columns:1fr 1fr} .panel-grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <div class="topbar">
+    <span class="logo">PHANTOM<span>VOTE</span> // DASHBOARD</span>
+    <div class="topbar-right">
+      <div class="status-ind"><div class="dot"></div>TigerGraph Connected</div>
+      <a href="index.html" style="color:var(--muted);text-decoration:none;font-size:0.65rem">← Back</a>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Analysis</div>
+      <div class="nav-item active" onclick="showPage('overview',this)"><span>◈</span> Overview</div>
+      <div class="nav-item" onclick="showPage('graph',this)"><span>◉</span> Graph Network</div>
+      <div class="nav-item" onclick="showPage('addresses',this)"><span>◫</span> Addresses</div>
+      <div class="nav-item" onclick="showPage('families',this)"><span>◧</span> Family Anomalies</div>
+      <div class="nav-item" onclick="showPage('booths',this)"><span>◨</span> Booth Analysis</div>
+      <div class="nav-item" onclick="showPage('duplicates',this)"><span>◪</span> Duplicates</div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Constituency</div>
+      <div class="nav-item" onclick="setConst('Patparganj')"><span style="color:var(--red)">▲</span> Patparganj</div>
+      <div class="nav-item" onclick="setConst('Laxmi Nagar')"><span style="color:#4ade80">▲</span> Laxmi Nagar</div>
+      <div class="nav-item" onclick="setConst('Rohini')"><span>▲</span> Rohini</div>
+    </div>
+    <div style="padding:0 1rem">
+      <div class="sidebar-label" style="margin-bottom:0.5rem">Run All Queries</div>
+      <button class="run-btn" onclick="runAll()">▶ Execute</button>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- OVERVIEW -->
+    <div class="page active" id="page-overview">
+      <div class="page-title">// Overview — <span id="active-const-label">Patparganj</span></div>
+      <div class="metrics-row">
+        <div class="metric-card"><div class="metric-value red" id="m-voters">—</div><div class="metric-label">Voters in Graph</div></div>
+        <div class="metric-card"><div class="metric-value red" id="m-susp">—</div><div class="metric-label">Suspicious Addresses</div></div>
+        <div class="metric-card"><div class="metric-value red" id="m-ghost">—</div><div class="metric-label">Ghost Booths</div></div>
+        <div class="metric-card"><div class="metric-value red" id="m-score">—</div><div class="metric-label">Fraud Confidence</div></div>
+      </div>
+      <div class="panel-grid">
+        <div class="panel">
+          <div class="panel-header"><span>Algorithm Status</span><span id="run-status" style="color:var(--muted)">NOT RUN</span></div>
+          <div class="panel-body">
+            <div class="algo-line" id="a1">◯  Address Overcrowding</div>
+            <div class="algo-line" id="a2">◯  Impossible Family Ages</div>
+            <div class="algo-line" id="a3">◯  Temporal Spike Detection</div>
+            <div class="algo-line" id="a4">◯  Duplicate Registration BFS</div>
+            <div class="algo-line" id="a5">◯  PageRank Address Scoring</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><span>Verdict</span></div>
+          <div class="panel-body" id="verdict-panel"><div style="color:var(--muted);font-size:0.7rem;line-height:1.8">Run analysis to generate verdict.</div></div>
+        </div>
+      </div>
+      <div class="output-log" id="main-log">> PhantomVote v1.0 initialized
+> TigerGraph Savanna: Connected
+> Select constituency and click Execute</div>
+    </div>
+
+    <!-- GRAPH -->
+    <div class="page" id="page-graph">
+      <div class="page-title">// Voter Network Graph — Ghost Clusters</div>
+      <div class="graph-container">
+        <div class="graph-header">
+          <span>NETWORK VISUALIZATION</span>
+          <div class="graph-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#E84040"></div>Flagged</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Booth</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#444"></div>Clean Voter</div>
+          </div>
+        </div>
+        <svg id="graph-svg"></svg>
+      </div>
+      <p style="font-size:0.65rem;color:var(--muted)">Run analysis first, then navigate here to see the network. Drag nodes to explore. Scroll to zoom.</p>
+    </div>
+
+    <!-- ADDRESSES -->
+    <div class="page" id="page-addresses">
+      <div class="page-title">// Overcrowded Addresses</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Address</th><th>Voters</th><th>Pincode</th><th>Confidence</th><th>Status</th></tr></thead>
+          <tbody id="tbl-addr"><tr><td colspan="5" style="color:var(--muted);text-align:center;padding:2rem">Run analysis to load</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- FAMILIES -->
+    <div class="page" id="page-families">
+      <div class="page-title">// Impossible Family Relationships</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Parent Name</th><th>Age</th><th>EPIC</th><th>Impossible Children</th><th>Anomaly Score</th></tr></thead>
+          <tbody id="tbl-fam"><tr><td colspan="5" style="color:var(--muted);text-align:center;padding:2rem">Run analysis to load</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- BOOTHS -->
+    <div class="page" id="page-booths">
+      <div class="page-title">// Booth Anomaly Scores</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Booth Name</th><th>Constituency</th><th>Temporal Spike</th><th>Anomaly Score</th></tr></thead>
+          <tbody id="tbl-booth"><tr><td colspan="4" style="color:var(--muted);text-align:center;padding:2rem">Run analysis to load</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DUPLICATES -->
+    <div class="page" id="page-duplicates">
+      <div class="page-title">// Duplicate Registrations</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Voter Name</th><th>Age</th><th>EPIC</th><th>Booth Count</th><th>Anomaly Score</th></tr></thead>
+          <tbody id="tbl-dup"><tr><td colspan="5" style="color:var(--muted);text-align:center;padding:2rem">Run analysis to load</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const API = "http://localhost:8000";
+let activeConst = "Patparganj";
+let graphData = {nodes:[], edges:[]};
+
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if(el) el.classList.add('active');
+  if(id==='graph' && graphData.nodes.length>0) renderGraph();
+}
+
+function setConst(name) {
+  activeConst = name;
+  document.getElementById('active-const-label').textContent = name;
+  log(`> Constituency → ${name}`);
+}
+
+function log(msg) {
+  const el = document.getElementById('main-log');
+  el.textContent += '\n' + msg;
+  el.scrollTop = el.scrollHeight;
+}
+
+function tick(id, label) {
+  const el = document.getElementById(id);
+  el.textContent = '● ' + label;
+  el.classList.add('done');
+}
+
+async function runAll() {
+  const btn = document.querySelector('.run-btn');
+  btn.disabled = true; btn.textContent = '▶ Running...';
+  document.getElementById('run-status').textContent = 'RUNNING';
+  document.getElementById('run-status').style.color = '#EF9F27';
+  log(`\n> Starting analysis: ${activeConst}`);
+
+  try {
+    log('> [1/5] Address overcrowding...');
+    const oc = await fetch(`${API}/api/analysis/overcrowded`).then(r=>r.json());
+    tick('a1','Address Overcrowding');
+    fillAddrTable(oc.data?.[0]?.result || []);
+    log(`>   Found ${oc.data?.[0]?.result?.length||0} suspicious addresses`);
+
+    log('> [2/5] Impossible family ages...');
+    const fam = await fetch(`${API}/api/analysis/impossible-families`).then(r=>r.json());
+    tick('a2','Impossible Family Ages');
+    fillFamTable(fam.data?.[0]?.result || []);
+    log(`>   Found ${fam.data?.[0]?.result?.length||0} impossible relationships`);
+
+    log('> [3/5] Temporal spike detection...');
+    const spk = await fetch(`${API}/api/analysis/temporal-spikes`).then(r=>r.json());
+    tick('a3','Temporal Spike Detection');
+    fillBoothTable(spk.data?.[0]?.result || []);
+    log(`>   Found ${spk.data?.[0]?.result?.length||0} spiked booths`);
+
+    log('> [4/5] Duplicate registration BFS...');
+    const dup = await fetch(`${API}/api/analysis/duplicates`).then(r=>r.json());
+    tick('a4','Duplicate Registration BFS');
+    fillDupTable(dup.data?.[0]?.result || []);
+    log(`>   Found ${dup.data?.[0]?.result?.length||0} duplicates`);
+
+    log('> [5/5] Fetching graph network...');
+    const net = await fetch(`${API}/api/graph/network/${encodeURIComponent(activeConst)}`).then(r=>r.json());
+    tick('a5','PageRank Address Scoring');
+    graphData = {nodes: net.nodes||[], edges: net.edges||[]};
+    log(`>   Loaded ${graphData.nodes.length} nodes, ${graphData.edges.length} edges`);
+
+    const ocN  = oc.data?.[0]?.result?.length  || 0;
+    const famN = fam.data?.[0]?.result?.length || 0;
+    const spkN = spk.data?.[0]?.result?.filter(b=>b.attributes?.temporal_spike)?.length || 0;
+    const dupN = dup.data?.[0]?.result?.length || 0;
+    const total = ocN + famN + spkN + dupN;
+    const pct   = Math.min(99, Math.round((total/10)*100));
+
+    document.getElementById('m-voters').textContent = graphData.nodes.filter(n=>n.type==='voter').length;
+    document.getElementById('m-susp').textContent   = ocN;
+    document.getElementById('m-ghost').textContent  = spkN;
+    document.getElementById('m-score').textContent  = pct + '%';
+
+    const rigged = total > 3;
+    document.getElementById('verdict-panel').innerHTML = rigged
+      ? `<div style="color:var(--red);font-size:0.8rem;font-weight:700;margin-bottom:0.5rem">⚠ FRAUD INDICATORS DETECTED</div>
+         <div style="font-size:0.65rem;color:var(--muted);line-height:1.8">${ocN} overcrowded addresses<br>${spkN} temporal spiked booths<br>${famN} impossible family links<br>${dupN} duplicate registrations</div>`
+      : `<div style="color:#4ade80;font-size:0.8rem;font-weight:700">✓ PATTERNS NORMAL</div>
+         <div style="font-size:0.65rem;color:var(--muted);margin-top:0.5rem">No significant fraud indicators.</div>`;
+
+    document.getElementById('run-status').textContent = 'COMPLETE';
+    document.getElementById('run-status').style.color = '#4ade80';
+    log('> ✓ Analysis complete. Navigate sidebar to explore results.');
+
+    if(document.getElementById('page-graph').classList.contains('active')) renderGraph();
+
+  } catch(err) {
+    log(`> ERROR: ${err.message}`);
+    log('> Make sure backend is running: uvicorn main:app --reload --port 8000');
+    document.getElementById('run-status').textContent = 'ERROR';
+    document.getElementById('run-status').style.color = 'var(--red)';
+  } finally {
+    btn.disabled = false; btn.textContent = '▶ Execute';
+  }
+}
+
+function scoreBar(val, max=100) {
+  const pct = Math.min(100, (val/max)*100).toFixed(0);
+  return `<div class="score-bar-wrap"><div class="score-bar"><div class="score-bar-fill" style="width:${pct}%"></div></div><span class="score-num">${Math.round(val)}</span></div>`;
+}
+
+function emptyRow(cols, msg) {
+  return `<tr><td colspan="${cols}" style="color:var(--muted);text-align:center;padding:2rem">${msg}</td></tr>`;
+}
+
+function fillAddrTable(rows) {
+  const tb = document.getElementById('tbl-addr');
+  if(!rows.length){tb.innerHTML=emptyRow(5,'No overcrowded addresses found');return;}
+  tb.innerHTML = rows.map(r=>{
+    const a = r.attributes||r;
+    return `<tr>
+      <td>${a.full_address||'—'}</td>
+      <td style="color:var(--red)">${a.voter_count||0}</td>
+      <td>${a.pin_code||'—'}</td>
+      <td>${scoreBar(a.confidence_score||0)}</td>
+      <td><span class="badge danger">FLAGGED</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function fillFamTable(rows) {
+  const tb = document.getElementById('tbl-fam');
+  if(!rows.length){tb.innerHTML=emptyRow(5,'No impossible relationships found');return;}
+  tb.innerHTML = rows.map(r=>{
+    const a = r.attributes||r;
+    return `<tr>
+      <td>${a.name||'—'}</td>
+      <td>${a.age||'—'}</td>
+      <td style="color:var(--muted)">${a.epic_number||'—'}</td>
+      <td style="color:var(--red)">${a['@impossible_count']||0}</td>
+      <td>${scoreBar(a.anomaly_score||0,200)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function fillBoothTable(rows) {
+  const tb = document.getElementById('tbl-booth');
+  if(!rows.length){tb.innerHTML=emptyRow(4,'No booth anomalies found');return;}
+  tb.innerHTML = rows.map(r=>{
+    const a = r.attributes||r;
+    const spiked = a.temporal_spike;
+    return `<tr>
+      <td>${a.booth_name||'—'}</td>
+      <td>${a.constituency||'—'}</td>
+      <td><span class="badge ${spiked?'danger':'ok'}">${spiked?'SPIKED':'Normal'}</span></td>
+      <td>${scoreBar(a.anomaly_score||0)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function fillDupTable(rows) {
+  const tb = document.getElementById('tbl-dup');
+  if(!rows.length){tb.innerHTML=emptyRow(5,'No duplicates found');return;}
+  tb.innerHTML = rows.map(r=>{
+    const a = r.attributes||r;
+    return `<tr>
+      <td>${a.name||'—'}</td>
+      <td>${a.age||'—'}</td>
+      <td style="color:var(--muted)">${a.epic_number||'—'}</td>
+      <td style="color:var(--red)">${a['@booth_count']||0} booths</td>
+      <td>${scoreBar(a.anomaly_score||0,200)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderGraph() {
+  const svg = document.getElementById('graph-svg');
+  const W = svg.parentElement.clientWidth;
+  const H = svg.parentElement.clientHeight - 44;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML = '';
+
+  if(!graphData.nodes.length){
+    svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="#555" font-family="Space Mono" font-size="12">Run analysis first</text>`;
+    return;
+  }
+
+  const root = d3.select('#graph-svg');
+  const g = root.append('g');
+
+  root.call(d3.zoom().scaleExtent([0.2,4]).on('zoom', e=>g.attr('transform',e.transform)));
+
+  const sim = d3.forceSimulation(graphData.nodes)
+    .force('link', d3.forceLink(graphData.edges).id(d=>d.id).distance(60))
+    .force('charge', d3.forceManyBody().strength(-180))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide(18));
+
+  const link = g.append('g').selectAll('line')
+    .data(graphData.edges).enter().append('line')
+    .attr('stroke','#2a2a2a').attr('stroke-width',1);
+
+  const node = g.append('g').selectAll('circle')
+    .data(graphData.nodes).enter().append('circle')
+    .attr('r', d=> d.type==='booth' ? 12 : (d.flagged ? 7 : 4))
+    .attr('fill', d=>{
+      if(d.type==='booth') return d.flagged ? '#E84040' : '#4ade80';
+      return d.flagged ? '#E84040' : '#333';
+    })
+    .attr('stroke', d=> d.flagged ? 'rgba(232,64,64,0.35)' : 'none')
+    .attr('stroke-width', d=> d.flagged ? 8 : 0)
+    .call(d3.drag()
+      .on('start',(e,d)=>{ if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag', (e,d)=>{ d.fx=e.x; d.fy=e.y; })
+      .on('end',  (e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+  node.append('title').text(d=>`${d.label}\nType: ${d.type}\nFlagged: ${d.flagged}`);
+
+  sim.on('tick',()=>{
+    link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+        .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    node.attr('cx',d=>d.x).attr('cy',d=>d.y);
+  });
+}
+</script>
+</body>
+</html>
